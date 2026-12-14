@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+data/
+# Secrets and host-specific deploy values never go in git.
+.env
+*.env
+deploy/.env
