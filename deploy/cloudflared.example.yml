@@ -1,0 +1,10 @@
+# Locally managed tunnel config. Copy to STACK_DIR/cloudflared.yml and fill in.
+# The tunnel's credentials file goes beside it as tunnel.json, never in git.
+# Only one machine may run a tunnel at a time.
+tunnel: 00000000-0000-0000-0000-000000000000
+credentials-file: /etc/cloudflared/tunnel.json
+ingress:
+  - hostname: mail.example.com
+    # WEB_IP and PORT from deploy/.env
+    service: http://172.30.99.10:45620
+  - service: http_status:404

@@ -1,0 +1,11 @@
+# Nothing local or secret goes into the image.
+.git
+.venv
+.env
+*.env
+data/
+deploy/
+tests/
+__pycache__
+*.pyc
+.pytest_cache

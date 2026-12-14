@@ -1,0 +1,65 @@
+# Mail MCP behind a Cloudflare Tunnel. Run from this directory:
+#   docker compose up -d --build
+#
+# Internet -> Cloudflare -> cloudflared (outbound connection only) -> web.
+# Nothing is published on the host. The endpoint is public on purpose (a Claude
+# custom connector must reach it); the OAuth allowlist is the only gate, so never
+# put Cloudflare Access in front of it: it breaks OAuth discovery.
+#
+# Every host-specific value (paths, account, addresses, port) comes from deploy/.env,
+# which is gitignored. Copy compose.env.example to .env and fill it in.
+name: ${STACK_NAME:?set in deploy/.env}
+
+services:
+  web:
+    build: { context: .., dockerfile: Dockerfile }
+    image: ${STACK_NAME}
+    container_name: ${STACK_NAME}-web
+    # A service account of its own: it holds a password for the whole mailbox.
+    user: "${SERVICE_UID:?set in deploy/.env}:${SERVICE_UID}"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The app's settings and secrets (.env.example in the repo root lists them).
+    env_file: ${STACK_DIR:?set in deploy/.env}/${STACK_NAME}.env
+    environment:
+      PORT: ${PORT:?set in deploy/.env}
+      # Forwarded headers are trusted from the tunnel container only.
+      FORWARDED_ALLOW_IPS: ${TUNNEL_IP:?set in deploy/.env}
+    volumes:
+      # Only FastMCP's OAuth state is written here.
+      - ${STACK_DIR}/data:/data
+    dns: [1.1.1.1, 1.0.0.1]
+    restart: unless-stopped
+    networks:
+      mail:
+        ipv4_address: ${WEB_IP:?set in deploy/.env}
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.0
+    container_name: ${STACK_NAME}-cloudflared
+    restart: unless-stopped
+    # HTTP/2 rather than QUIC, which some networks drop every few seconds.
+    command: tunnel --no-autoupdate --protocol http2 --config /etc/cloudflared/config.yml run
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    dns: [1.1.1.1, 1.0.0.1]
+    volumes:
+      # Both live in the stack directory, outside the repo (cloudflared.example.yml).
+      - ${STACK_DIR}/cloudflared.yml:/etc/cloudflared/config.yml:ro
+      # Owned by the image's user (65532), mode 400.
+      - ${STACK_DIR}/tunnel.json:/etc/cloudflared/tunnel.json:ro
+    depends_on: [web]
+    networks:
+      mail:
+        ipv4_address: ${TUNNEL_IP}
+
+networks:
+  mail:
+    # Fixed addresses so a host firewall can allow the tunnel to reach only web:PORT,
+    # and web to reach the internet (iCloud, the OAuth provider) but nothing private.
+    ipam:
+      config:
+        - subnet: ${SUBNET:?set in deploy/.env}

@@ -1,0 +1,5 @@
+fastmcp==4.2.9
+IMAPClient==4.3.0
+html2text==2025.4.15
+python-dotenv==1.2.4
+uvicorn==0.57.0
